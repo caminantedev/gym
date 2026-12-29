@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Sistema de control de acceso y gestión de socios para gimnasio en Bolivia. Demo interactiva sin backend.">
+  <meta name="theme-color" content="#09090B">
+  <title>FORJA · Control de Acceso y Gestión</title>
+
+  <!-- Google Fonts: Inter + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN configurado -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            graphite: {
+              950: '#09090B',
+              900: '#111113',
+              850: '#141417',
+              800: '#18181B',
+              700: '#27272A',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Iconos Lucide CDN -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+
+  <!-- Estilos propios (ruta relativa para GitHub Pages) -->
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body class="bg-[#09090B] text-zinc-50 min-h-[100dvh] flex flex-col">
+
+  <!-- Anunciador accesible para toasts y errores de validación -->
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Header superior minimalista -->
+  <header class="sticky top-0 z-30 h-14 border-b border-white/[0.08] bg-[#09090B]/92 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+      <!-- Marca -->
+      <div class="flex items-center gap-2 shrink-0 min-w-0">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#111113] border border-white/[0.1] shrink-0" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="6" height="16" rx="1.5" fill="#FAFAFA"></rect>
+            <rect x="11" y="4" width="10" height="5" rx="1.5" fill="#10B981"></rect>
+            <rect x="11" y="11" width="6" height="5" rx="1.5" fill="#FAFAFA" fill-opacity="0.7"></rect>
+          </svg>
+        </span>
+        <div class="flex items-baseline gap-2 shrink-0">
+          <span class="text-sm font-semibold tracking-tight text-zinc-50 whitespace-nowrap">FORJA</span>
+          <span class="hidden sm:inline text-[11px] font-medium text-zinc-500 tracking-wide whitespace-nowrap">Control · Bolivia</span>
+        </div>
+      </div>
+
+      <!-- Selector de modo -->
+      <nav class="mode-switch shrink-0" aria-label="Cambiar vista">
+        <button id="tab-mode-kiosk" type="button" class="mode-tab" aria-pressed="true">
+          <i data-lucide="scan-line" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+          <span>Kiosco</span>
+        </button>
+        <button id="tab-mode-admin" type="button" class="mode-tab" aria-pressed="false">
+          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+          <span class="sm:hidden">Admin</span>
+          <span class="hidden sm:inline">Panel Admin</span>
+        </button>
+      </nav>
+
+      <!-- Reloj + Audio -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="hidden md:flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-[#111113] border border-white/[0.08]">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+          <time id="live-clock" class="font-mono text-xs text-zinc-300 tabular-nums">--:--:--</time>
+        </div>
+        <button
+          id="btn-toggle-mute"
+          type="button"
+          class="btn-tactile btn-ghost-hover inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#111113] border border-white/[0.08] text-zinc-400"
+          aria-pressed="false"
+          aria-label="Silenciar sonidos de acceso"
+          title="Silenciar / activar audio"
+        >
+          <i id="mute-icon-on" data-lucide="volume-2" class="w-4 h-4" aria-hidden="true"></i>
+          <i id="mute-icon-off" data-lucide="volume-x" class="w-4 h-4 hidden" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido principal -->
+  <main class="flex-1 flex flex-col">
+
+    <!-- =================================================================== -->
+    <!-- VISTA A: MODO KIOSCO (Recepción · Pantalla principal por defecto)   -->
+    <!-- =================================================================== -->
+    <section
+      id="view-kiosk"
+      class="flex-1 flex flex-col justify-between max-w-5xl w-full mx-auto px-4 sm:px-6 pt-8 pb-6 sm:pt-12 sm:pb-8 gap-8"
+      aria-label="Modo Kiosco de control de acceso"
+    >
+      <!-- Zona central -->
+      <div class="flex-1 flex flex-col items-center justify-center gap-7 sm:gap-8 w-full max-w-2xl mx-auto">
+
+        <!-- Encabezado compacto -->
+        <div class="text-center space-y-2">
+          <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-50">
+            Control de Ingreso
+          </h1>
+          <p class="text-sm text-zinc-400 max-w-md mx-auto">
+            Ingresá tu número de Carnet de Identidad y presioná <kbd class="px-1.5 py-0.5 text-[11px] font-mono rounded bg-[#18181B] border border-white/[0.12] text-zinc-300">Enter</kbd>
+          </p>
+        </div>
+
+        <!-- Formulario numérico de CI -->
+        <form id="kiosk-form" class="w-full" novalidate>
+          <label for="kiosk-ci-input" class="visually-hidden">Número de Carnet de Identidad (CI)</label>
+          <div id="kiosk-input-shell" class="kiosk-input-shell flex items-center px-4 sm:px-5 h-[72px] sm:h-[82px]">
+            <i data-lucide="id-card" class="w-5 h-5 sm:w-6 sm:h-6 text-zinc-500 shrink-0" aria-hidden="true"></i>
+            <input
+              id="kiosk-ci-input"
+              class="kiosk-ci-input text-3xl sm:text-4xl h-full px-3"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              maxlength="12"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="Ej. 8421950"
+              aria-describedby="kiosk-hint"
+            >
+            <button
+              type="submit"
+              class="btn-tactile inline-flex items-center justify-center gap-1.5 h-11 sm:h-12 px-4 sm:px-5 rounded-xl bg-zinc-50 text-zinc-950 font-medium text-sm shrink-0 hover:bg-zinc-200"
+              aria-label="Verificar ingreso"
+            >
+              <span class="hidden sm:inline">Verificar</span>
+              <i data-lucide="corner-down-left" class="w-4 h-4" aria-hidden="true"></i>
+            </button>
+          </div>
+          <p id="kiosk-hint" class="mt-2.5 text-center text-xs text-zinc-500">
+            Foco automático activo · Usá teclado numérico o elegí un carnet de prueba abajo
+          </p>
+        </form>
+
+        <!-- Host de la Ficha de Respuesta / Estado de espera -->
+        <div id="kiosk-stage" class="w-full min-h-[250px] flex flex-col justify-center">
+          <!-- Estado en espera -->
+          <div id="kiosk-idle" class="surface-card px-6 py-10 text-center flex flex-col items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-[#18181B] border border-white/[0.08] flex items-center justify-center text-zinc-400">
+              <i data-lucide="scan-face" class="w-6 h-6" aria-hidden="true"></i>
+            </div>
+            <div class="space-y-1">
+              <p class="text-sm font-medium text-zinc-200">Listo para registrar ingresos</p>
+              <p class="text-xs text-zinc-500">La verificación incluye control de vigencia, sesiones en vivo y aviso sonoro.</p>
+            </div>
+          </div>
+
+          <!-- Ficha dinámica (se llena por JS) -->
+          <div id="kiosk-card-host" class="hidden w-full" aria-live="polite" aria-atomic="true"></div>
+        </div>
+      </div>
+
+      <!-- Barra inferior discreta de prueba rápida -->
+      <div class="w-full pt-4 border-t border-white/[0.06]">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-3">
+          <p class="text-xs font-medium text-zinc-400 flex items-center gap-1.5">
+            <i data-lucide="zap" class="w-3.5 h-3.5 text-zinc-500" aria-hidden="true"></i>
+            Prueba rápida en 1 clic
+          </p>
+          <p class="text-[11px] text-zinc-500">Hacé clic en cualquier escenario para probar la pantalla de ingreso</p>
+        </div>
+        <div id="quick-test-bar" class="flex flex-wrap gap-2"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- VISTA B: PANEL ADMIN (Gestión de recepción)                         -->
+    <!-- =================================================================== -->
+    <section
+      id="view-admin"
+      class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6"
+      aria-label="Panel de administración y recepción"
+    >
+      <!-- Cabecera de sección -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="space-y-1">
+          <h1 class="text-2xl font-semibold tracking-tight text-zinc-50">Gestión de Recepción</h1>
+          <p id="admin-today-label" class="text-sm text-zinc-400 capitalize"></p>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <button
+            id="btn-reset-demo"
+            type="button"
+            class="btn-tactile btn-ghost-hover inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-[#111113] border border-white/[0.08] text-xs font-medium text-zinc-400"
+          >
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            <span>Reiniciar Demo</span>
+          </button>
+          <button
+            id="btn-new-member"
+            type="button"
+            class="btn-tactile inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-zinc-50 text-zinc-950 text-xs font-semibold hover:bg-zinc-200"
+          >
+            <i data-lucide="user-plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
+            <span>Nuevo Socio</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 KPI Cards compactas -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="kpi-card">
+          <div class="flex items-center justify-between gap-2 text-zinc-400">
+            <span class="text-xs font-medium">Socios Activos</span>
+            <i data-lucide="users" class="w-4 h-4 text-emerald-500" aria-hidden="true"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-active-count" class="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-50 tabular-nums">0</span>
+            <span id="kpi-total-label" class="text-xs text-zinc-500 tabular-nums">de 0</span>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="flex items-center justify-between gap-2 text-zinc-400">
+            <span class="text-xs font-medium">Ingresos de Hoy</span>
+            <i data-lucide="log-in" class="w-4 h-4 text-zinc-400" aria-hidden="true"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-checkins-today" class="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-50 tabular-nums">0</span>
+            <span class="text-xs text-zinc-500">registros</span>
+          </div>
+        </div>
+
+        <button id="kpi-expiring-btn" type="button" class="kpi-card is-interactive focus-ring" title="Filtrar socios por vencer">
+          <div class="flex items-center justify-between gap-2 text-zinc-400 w-full">
+            <span class="text-xs font-medium">Planes por Vencer</span>
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500" aria-hidden="true"></i>
+          </div>
+          <div class="flex items-baseline justify-between gap-2 w-full">
+            <span id="kpi-expiring-count" class="text-2xl sm:text-3xl font-semibold tracking-tight text-amber-400 tabular-nums">0</span>
+            <span class="text-[11px] text-zinc-500">≤ 3 días / ≤ 2 ses.</span>
+          </div>
+        </button>
+
+        <div class="kpi-card">
+          <div class="flex items-center justify-between gap-2 text-zinc-400">
+            <span class="text-xs font-medium">Recaudación del Mes</span>
+            <i data-lucide="wallet" class="w-4 h-4 text-emerald-500" aria-hidden="true"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpi-revenue-month" class="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-50 tabular-nums">Bs. 0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pestañas internas de Admin -->
+      <div class="border-b border-white/[0.08] flex items-center gap-4 sm:gap-6 overflow-x-auto" role="tablist" aria-label="Secciones del panel">
+        <button
+          id="admin-tab-directory"
+          type="button"
+          class="admin-tab"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-directory"
+        >
+          <i data-lucide="contact" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span class="sm:hidden">Socios</span>
+          <span class="hidden sm:inline">Directorio de Socios</span>
+          <span id="badge-count-directory" class="text-xs font-mono tabular-nums px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-300">0</span>
+        </button>
+
+        <button
+          id="admin-tab-log"
+          type="button"
+          class="admin-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-log"
+        >
+          <i data-lucide="activity" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+          <span class="sm:hidden">Asistencias</span>
+          <span class="hidden sm:inline">Bitácora de Asistencias</span>
+          <span id="badge-count-log" class="text-xs font-mono tabular-nums px-1.5 py-0.5 rounded bg-white/[0.06] text-zinc-300">0</span>
+        </button>
+      </div>
+
+      <!-- Subpanel: Directorio -->
+      <div id="panel-directory" role="tabpanel" aria-labelledby="admin-tab-directory" class="space-y-4">
+        <!-- Barra de búsqueda y filtros -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true"></i>
+            <label for="search-members" class="visually-hidden">Buscar socio por nombre o CI</label>
+            <input
+              id="search-members"
+              type="search"
+              class="field-input pl-9"
+              placeholder="Buscar por nombre o CI…"
+              autocomplete="off"
+            >
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filtrar por estado">
+              <button type="button" class="filter-chip" data-status-filter="all" aria-pressed="true">Todos</button>
+              <button type="button" class="filter-chip" data-status-filter="active" aria-pressed="false">Activos</button>
+              <button type="button" class="filter-chip" data-status-filter="expiring" aria-pressed="false">Por vencer</button>
+              <button type="button" class="filter-chip" data-status-filter="expired" aria-pressed="false">Vencidos</button>
+            </div>
+
+            <div class="w-full sm:w-auto sm:min-w-[170px]">
+              <label for="filter-area" class="visually-hidden">Filtrar por área</label>
+              <select id="filter-area" class="field-select h-8 text-xs">
+                <option value="all">Todas las áreas</option>
+                <option value="Pesas / Gym">Pesas / Gym</option>
+                <option value="Spinning">Spinning</option>
+                <option value="Funcional">Funcional</option>
+                <option value="Full Access">Full Access</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabla responsiva de socios -->
+        <div tabindex="0" role="region" aria-label="Directorio de socios" class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Socio</th>
+                <th>CI</th>
+                <th>Área</th>
+                <th>Plan y Progreso</th>
+                <th>Estado</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="members-tbody"></tbody>
+          </table>
+          <div id="members-empty" class="hidden py-12 px-6 text-center space-y-2">
+            <i data-lucide="search-x" class="w-6 h-6 text-zinc-500 mx-auto" aria-hidden="true"></i>
+            <p class="text-sm font-medium text-zinc-200">No encontramos socios con esos filtros</p>
+            <p class="text-xs text-zinc-500">Probá limpiar la búsqueda o cambiar el estado seleccionado.</p>
+            <button id="btn-clear-filters" type="button" class="btn-tactile btn-ghost-hover mt-2 h-8 px-3 rounded-lg bg-[#18181B] border border-white/[0.1] text-xs font-medium text-zinc-200">
+              Mostrar todos
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subpanel: Bitácora de asistencias en vivo -->
+      <div id="panel-log" role="tabpanel" aria-labelledby="admin-tab-log" class="hidden space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <p class="text-sm text-zinc-400">Registro cronológico de ingresos validados durante el día de hoy.</p>
+          <span class="inline-flex items-center gap-1.5 text-xs text-emerald-400">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+            En vivo
+          </span>
+        </div>
+
+        <div tabindex="0" role="region" aria-label="Bitácora de asistencias de hoy" class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Socio</th>
+                <th>Área</th>
+                <th>Plan</th>
+                <th>Saldo tras ingreso</th>
+              </tr>
+            </thead>
+            <tbody id="attendance-tbody"></tbody>
+          </table>
+          <div id="attendance-empty" class="hidden py-12 px-6 text-center space-y-2">
+            <i data-lucide="clock" class="w-6 h-6 text-zinc-500 mx-auto" aria-hidden="true"></i>
+            <p class="text-sm font-medium text-zinc-200">Aún no hay ingresos registrados hoy</p>
+            <p class="text-xs text-zinc-500">Probá ingresar un carnet en el Modo Kiosco para verlo aparecer al instante.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- DRAWER LATERAL: Registro y Edición de Socios (Native <dialog>)        -->
+  <!-- ===================================================================== -->
+  <dialog id="member-drawer" class="app-drawer" closedby="any" aria-labelledby="drawer-title">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-white/[0.08] shrink-0">
+      <div>
+        <h2 id="drawer-title" class="text-base font-semibold tracking-tight text-zinc-50">Nuevo Socio</h2>
+        <p class="text-xs text-zinc-500 mt-0.5">Se activará inmediatamente para el Modo Kiosco.</p>
+      </div>
+      <button
+        id="btn-close-drawer"
+        type="button"
+        class="btn-tactile btn-ghost-hover inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#18181B] border border-white/[0.08] text-zinc-400"
+        aria-label="Cerrar panel"
+      >
+        <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <form id="member-form" class="flex-1 overflow-y-auto px-5 py-5 space-y-5" novalidate>
+      <input type="hidden" id="member-id-input">
+
+      <!-- Sección Fotografía -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-zinc-300">Fotografía del socio</span>
+          <span class="text-[11px] text-zinc-500">Auto-compresión 240×240 JPEG</span>
+        </div>
+
+        <div class="flex items-center gap-4 p-3 rounded-xl bg-[#09090B] border border-white/[0.08]">
+          <div id="photo-preview-box" class="w-16 h-16 rounded-2xl overflow-hidden shrink-0 border border-white/[0.1] bg-[#18181B] flex items-center justify-center"></div>
+
+          <div class="flex-1 space-y-2 min-w-0">
+            <div class="flex flex-wrap gap-2">
+              <label for="member-photo-file" class="btn-tactile btn-ghost-hover inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#18181B] border border-white/[0.1] text-xs font-medium text-zinc-200 cursor-pointer">
+                <i data-lucide="upload" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>Subir foto</span>
+              </label>
+              <input id="member-photo-file" type="file" accept="image/*" class="visually-hidden">
+
+              <button
+                id="btn-open-webcam"
+                type="button"
+                class="btn-tactile btn-ghost-hover inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#18181B] border border-white/[0.1] text-xs font-medium text-zinc-200"
+              >
+                <i data-lucide="camera" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                <span>Cámara</span>
+              </button>
+
+              <button
+                id="btn-remove-photo"
+                type="button"
+                class="hidden btn-tactile inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-transparent border border-white/[0.08] text-xs text-zinc-400 hover:text-red-400 hover:border-red-500/30"
+                title="Quitar fotografía"
+              >
+                <i data-lucide="trash-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              </button>
+            </div>
+            <p id="photo-meta" class="text-[11px] text-zinc-500 truncate">Sin foto cargada · se mostrarán iniciales si no subís una.</p>
+          </div>
+        </div>
+
+        <!-- Visor de cámara web (inline, oculto por defecto) -->
+        <div id="webcam-container" class="hidden p-3 rounded-xl bg-[#09090B] border border-white/[0.12] space-y-3">
+          <div class="max-w-[240px] mx-auto overflow-hidden rounded-xl border border-white/[0.08]">
+            <video id="webcam-video" class="webcam-preview" autoplay playsinline muted></video>
+          </div>
+          <div class="flex items-center justify-center gap-2">
+            <button id="btn-capture-webcam" type="button" class="btn-tactile inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400">
+              <i data-lucide="aperture" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span>Capturar foto</span>
+            </button>
+            <button id="btn-cancel-webcam" type="button" class="btn-tactile btn-ghost-hover h-8 px-3 rounded-lg bg-[#18181B] border border-white/[0.1] text-xs text-zinc-300">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Datos personales -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="member-ci" class="block text-xs font-medium text-zinc-300 mb-1.5">Carnet de Identidad (CI)</label>
+          <input
+            id="member-ci"
+            type="text"
+            inputmode="numeric"
+            required
+            pattern="[0-9]{5,12}"
+            maxlength="12"
+            placeholder="Ej. 7845123"
+            class="field-input font-mono tabular-nums"
+            data-error="err-member-ci"
+            autofocus
+          >
+          <p id="err-member-ci" class="field-error">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+            <span>Ingresá un CI numérico válido (5 a 12 dígitos).</span>
+          </p>
+        </div>
+
+        <div>
+          <label for="member-phone" class="block text-xs font-medium text-zinc-300 mb-1.5">Celular (Bolivia)</label>
+          <input
+            id="member-phone"
+            type="tel"
+            inputmode="numeric"
+            required
+            pattern="[0-9]{7,10}"
+            maxlength="10"
+            placeholder="Ej. 71502489"
+            class="field-input font-mono tabular-nums"
+            data-error="err-member-phone"
+          >
+          <p id="err-member-phone" class="field-error">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+            <span>Ingresá un número de celular válido.</span>
+          </p>
+        </div>
+      </div>
+
+      <div>
+        <label for="member-name" class="block text-xs font-medium text-zinc-300 mb-1.5">Nombre completo</label>
+        <input
+          id="member-name"
+          type="text"
+          required
+          minlength="3"
+          maxlength="80"
+          placeholder="Ej. Gabriel Mendoza Chávez"
+          class="field-input"
+          data-error="err-member-name"
+        >
+        <p id="err-member-name" class="field-error">
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+          <span>Ingresá el nombre y apellido del socio.</span>
+        </p>
+      </div>
+
+      <!-- Plan y Área -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="member-area" class="block text-xs font-medium text-zinc-300 mb-1.5">Área habilitada</label>
+          <select id="member-area" class="field-select" required>
+            <option value="Pesas / Gym">Pesas / Gym</option>
+            <option value="Spinning">Spinning</option>
+            <option value="Funcional">Funcional</option>
+            <option value="Full Access">Full Access</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="member-plan" class="block text-xs font-medium text-zinc-300 mb-1.5">Plan</label>
+          <select id="member-plan" class="field-select" required>
+            <option value="mensual">Mensual Ilimitado</option>
+            <option value="sesiones12">3x Semana — 12 sesiones</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Fecha inicio y Monto Bs. -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="member-start-date" class="block text-xs font-medium text-zinc-300 mb-1.5">Fecha de inicio</label>
+          <input
+            id="member-start-date"
+            type="date"
+            required
+            class="field-input tabular-nums"
+            data-error="err-member-date"
+          >
+          <p id="err-member-date" class="field-error">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+            <span>Seleccioná una fecha válida.</span>
+          </p>
+          <p id="member-end-preview" class="mt-1.5 text-[11px] text-zinc-500 tabular-nums"></p>
+        </div>
+
+        <div>
+          <label for="member-amount" class="block text-xs font-medium text-zinc-300 mb-1.5">Monto (Bs.)</label>
+          <input
+            id="member-amount"
+            type="number"
+            min="1"
+            max="10000"
+            step="1"
+            required
+            class="field-input font-mono tabular-nums"
+            data-error="err-member-amount"
+          >
+          <p id="err-member-amount" class="field-error">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"></i>
+            <span>Ingresá un monto mayor a 0 Bs.</span>
+          </p>
+          <p class="mt-1.5 text-[11px] text-zinc-500">Sugerido según plan; podés editarlo.</p>
+        </div>
+      </div>
+
+      <!-- Campo opcional al editar plan de 12 sesiones -->
+      <div id="sessions-edit-wrapper" class="hidden p-3.5 rounded-xl bg-[#09090B] border border-white/[0.08] flex items-center justify-between gap-4">
+        <div>
+          <label for="member-sessions" class="block text-xs font-medium text-zinc-200">Sesiones restantes</label>
+          <p class="text-[11px] text-zinc-500">Ajuste manual del saldo (0 a 12).</p>
+        </div>
+        <input
+          id="member-sessions"
+          type="number"
+          min="0"
+          max="12"
+          step="1"
+          class="field-input w-24 text-center font-mono tabular-nums"
+        >
+      </div>
+    </form>
+
+    <!-- Pie del drawer -->
+    <div class="px-5 py-4 border-t border-white/[0.08] flex items-center justify-end gap-2.5 shrink-0 bg-[#111113]">
+      <button
+        id="btn-cancel-drawer"
+        type="button"
+        class="btn-tactile btn-ghost-hover h-9 px-4 rounded-lg bg-[#18181B] border border-white/[0.08] text-xs font-medium text-zinc-300"
+      >
+        Cancelar
+      </button>
+      <button
+        id="btn-save-member"
+        type="submit"
+        form="member-form"
+        class="btn-tactile inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400"
+      >
+        <i data-lucide="check" class="w-3.5 h-3.5" aria-hidden="true"></i>
+        <span id="btn-save-label">Guardar Socio</span>
+      </button>
+    </div>
+  </dialog>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CONFIRMACIÓN REUTILIZABLE (Eliminar / Reiniciar Demo)        -->
+  <!-- ===================================================================== -->
+  <dialog id="confirm-dialog" class="app-modal" closedby="any" aria-labelledby="confirm-title">
+    <div class="p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div id="confirm-icon-box" class="w-9 h-9 rounded-xl bg-red-500/12 border border-red-500/25 flex items-center justify-center text-red-400 shrink-0">
+          <i data-lucide="alert-triangle" class="w-4 h-4" aria-hidden="true"></i>
+        </div>
+        <div class="space-y-1 min-w-0">
+          <h2 id="confirm-title" class="text-sm font-semibold text-zinc-50">Confirmar acción</h2>
+          <p id="confirm-message" class="text-xs text-zinc-400 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <form method="dialog" class="flex items-center justify-end gap-2 pt-2">
+        <button
+          id="confirm-cancel-btn"
+          value="cancel"
+          autofocus
+          class="btn-tactile btn-ghost-hover h-9 px-3.5 rounded-lg bg-[#18181B] border border-white/[0.08] text-xs font-medium text-zinc-300"
+        >
+          Cancelar
+        </button>
+        <button
+          id="confirm-accept-btn"
+          value="confirm"
+          class="btn-tactile h-9 px-4 rounded-lg bg-red-500 text-white text-xs font-semibold hover:bg-red-400"
+        >
+          Confirmar
+        </button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Contenedor accesible de Toasts estilo Sonner -->
+  <div id="toast-stack" class="toast-viewport" role="region" aria-label="Notificaciones"></div>
+
+  <!-- Lógica principal ES6 -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
